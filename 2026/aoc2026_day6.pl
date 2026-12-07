@@ -2,7 +2,7 @@
 % https://swi-prolog.discourse.group/t/advent-of-code-2026/9940/1
 
 % ?- time(day6(P1, P2)).
-% TODO seconds
+% 0.107 seconds
 
 
 day6(P1, P2) :-
@@ -14,14 +14,8 @@ day6(P1, P2) :-
 	)),
 
 	once(phrase_from_file(read_connections, 'aoc2026_day6_input.txt')),
-	aggregate_all(max(A), lookup_light_conn(A, _, _, _), Max),
-	SquareWidth is floor(sqrt(Max)),
-	% Not sure this is a reliable calculation, but it works for the given data
-	DiagDistToMiddle is floor(((SquareWidth - 1) / 2) - 3),
-	assertz(square_width(SquareWidth)),
-	assertz(diag_dist_to_middle(DiagDistToMiddle)),
 	calc_corners,
-	diagonal_to_middle(_, P1).
+	diagonal_to_middle_converge(P1).
 
 
 read_connections --> integer(Light), "-", connections(Conns), [10],
@@ -52,8 +46,7 @@ connections_next([]) --> [].
 
 connect_lights([], _).
 connect_lights([Conn|Conns], Light) :-
-	shorter_longer(Conn, Light, SA, SB),
-	assertz(light_conn(SA, SB, 1, [])),
+	assertz(light_conn(Conn, Light, 1, [])),
 	connect_lights(Conns, Light).
 
 
@@ -74,7 +67,8 @@ calc_corners :-
 	), assertz(corner(A))).
 
 
-diagonal_next(C, N, NotIn, [B, E]) :-
+diagonal_next(C, NotIn, N, [B, E]) :-
+	% Heading from corner to centre diagonally
 	% Only 1 pos can meet these criteria
 	maplist(dif(B), NotIn),
 	maplist(dif(E), NotIn),
@@ -87,37 +81,22 @@ diagonal_next(C, N, NotIn, [B, E]) :-
 	!.
 
 
-diagonal_to_middle(C, M) :-
-	diag_dist_to_middle(LenToMiddle),
-	% Pick any of the 4 corners
-	once(corner(C)),
-	diagonal_next(C, N, [], NotIn),
-	diagonal_to_middle_loop(LenToMiddle, N, NotIn, M).
+diagonal_to_middle_converge(M) :-
+	% Pick any 2 corners, and converge from corners into middle
+	once(corner(C1)),
+	dif(C1, C2),
+	once(corner(C2)),
+	diagonal_to_middle_loop(c(C1, []), c(C2, []), M).
 
 
-diagonal_to_middle_loop(0, M, _, M) :- !.
-diagonal_to_middle_loop(LenToMiddle, N, NotIn, M) :-
-	LenToMiddle > 0,
-	diagonal_next(N, N1, NotIn, NotIn1),
-	L0 is LenToMiddle - 1,
-	diagonal_to_middle_loop(L0, N1, NotIn1, M).
+% Converged in middle
+diagonal_to_middle_loop(c(M, _), c(M, _), M) :- !.
+diagonal_to_middle_loop(c(N1, NI1), c(N2, NI2), M) :-
+	diagonal_next(N1, NI1, P1, NJ1),
+	diagonal_next(N2, NI2, P2, NJ2),
+	diagonal_to_middle_loop(c(P1, NJ1), c(P2, NJ2), M).
 
 
-shorter_longer(A, B, SA, SB) :-
-	(	A @< B
-	->	SA = A,
-		SB = B
-	;	SA = B,
-		SB = A
-	).
-
-
-lookup_light_conn(A, B, Len, P) :-
-	ground([A, B]),
-	!,
-	shorter_longer(A, B, SA, SB),
-	% So just need 1 lookup
-	light_conn(SA, SB, Len, P).
 lookup_light_conn(A, B, Len, P) :-
 	(	light_conn(A, B, Len, P)
 	;	light_conn(B, A, Len, P)
